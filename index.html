@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>HGE · Seven</title>
+<style>
+:root{--ink:#111;--br:#7A4A2A;--dim:#6C7480;--bad:#B3261E;--ok:#0B6E4F}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--ink);color:var(--ink);font:16px/1.45 'Segoe UI',system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;padding:16px}
+.c{background:#fff;width:100%;max-width:380px;padding:30px 26px;border-radius:14px}
+h1{margin:0;font-size:30px;letter-spacing:-.02em}h1 b{color:var(--br)}
+.sub{color:var(--dim);font-size:14px;margin:2px 0 22px}
+label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+input{width:100%;font-size:16px;padding:12px;border:1.5px solid #CFD3D9;border-radius:10px}
+input:focus{outline:2px solid var(--br);outline-offset:0;border-color:var(--br)}
+button{width:100%;margin-top:18px;min-height:48px;font:600 16px inherit;background:var(--ink);color:#fff;border:0;border-radius:10px;cursor:pointer}
+button:disabled{opacity:.5}
+.err{color:var(--bad);font-size:14px;margin-top:12px;min-height:1em}
+.nota{font-size:13px;color:var(--dim);margin-top:18px;border-top:1px solid #E7E9EC;padding-top:12px}
+.carga{text-align:center;color:#fff;font-size:16px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="c" id="vLogin" hidden>
+  <h1><b>Seven</b> · HGE</h1>
+  <p class="sub">Gestión de eventos · Ciudad Grupo Santander</p>
+  <form id="fLogin">
+    <label for="em">Correo</label><input id="em" type="email" autocomplete="username" required>
+    <label for="pw">Contraseña</label><input id="pw" type="password" autocomplete="current-password" required>
+    <button id="bLogin">Entrar</button>
+    <div class="err" id="eLogin"></div>
+  </form>
+  <p class="nota">¿Primera vez o no recuerdas la contraseña? Pídesela a José Miguel.</p>
+</div>
+<div class="c" id="vCambio" hidden>
+  <h1>Tu contraseña</h1>
+  <p class="sub">Es tu primera entrada: elige una contraseña tuya (mínimo 8 caracteres).</p>
+  <form id="fCambio">
+    <label for="n1">Nueva contraseña</label><input id="n1" type="password" autocomplete="new-password" minlength="8" required>
+    <label for="n2">Repítela</label><input id="n2" type="password" autocomplete="new-password" minlength="8" required>
+    <button id="bCambio">Guardar y entrar</button>
+    <div class="err" id="eCambio"></div>
+  </form>
+</div>
+<div class="carga" id="vCarga"><p id="tCarga">Cargando…</p></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script>
+{
+const URL_SB="https://nsqrpgqlkzahgqztrnsr.supabase.co", KEY_SB="sb_publishable_hLIOEaKtd9u5Lc9pGXLA0g_V6dOeMH8";
+const LIB="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js";
+const $=id=>document.getElementById(id);
+const ver=v=>{["vLogin","vCambio","vCarga"].forEach(x=>$(x).hidden=x!==v)};
+const carga=t=>{$("tCarga").textContent=t;ver("vCarga")};
+const sb=supabase.createClient(URL_SB,KEY_SB,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+
+// ---- caché local (IndexedDB) ----
+function db(){return new Promise((ok,ko)=>{const r=indexedDB.open("hge",1);r.onupgradeneeded=()=>r.result.createObjectStore("c");r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})}
+async function cGet(k){try{const d=await db();return await new Promise(ok=>{const q=d.transaction("c").objectStore("c").get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(undefined)})}catch(e){return undefined}}
+async function cSet(k,v){try{const d=await db();await new Promise(ok=>{const t=d.transaction("c","readwrite");t.objectStore("c").put(v,k);t.oncomplete=ok;t.onerror=ok})}catch(e){}}
+
+async function abrir(archivo,llaveB64,cache){
+  let buf=cache[archivo];
+  if(!buf){const r=await fetch(archivo,{cache:"force-cache"});if(!r.ok)throw new Error("No se pudo descargar "+archivo);buf=await r.arrayBuffer();cache[archivo]=buf}
+  const u=new Uint8Array(buf);
+  const k=await crypto.subtle.importKey("raw",Uint8Array.from(atob(llaveB64),c=>c.charCodeAt(0)),"AES-GCM",false,["decrypt"]);
+  const gz=await crypto.subtle.decrypt({name:"AES-GCM",iv:u.slice(0,12)},k,u.slice(12));
+  const s=new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return await new Response(s).text()}
+
+const jsonScript=o=>JSON.stringify(o).replace(/</g,"\\u003c");
+
+// Se ejecuta DENTRO de la herramienta: sustituye el guardado del navegador por la nube
+function bootNube(){
+  var C=window.HGE_CFG,REAL=window.localStorage;
+  var st={getItem:function(k){return REAL.getItem(k)},setItem:function(k,v){REAL.setItem(k,v)},removeItem:function(k){REAL.removeItem(k)}};
+  var sb=supabase.createClient(C.url,C.key,{auth:{storage:st,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+  var m=Object.create(null),ver=Object.create(null),k;
+  for(k in C.datos)m[k]=C.datos[k];for(k in C.versiones)ver[k]=C.versiones[k];
+  var FIJO={hge_perfil_v2:C.rol,hge_perfil_etq_v1:""};
+  var LOCAL={hge_avisos_vistos_v1:1,hge_ultima_copia_v1:1,p:1,__hge_probe__:1};
+  var sucio={},sinPermiso={},bloqueado={},avisado={},t=null,enCurso=false,t0=Date.now(),pill=null,txt="Guardado";
+  function estado(s){txt=s;if(pill)pill.lastChild.textContent=s;if(pill)pill.style.background=/conexión|NO/.test(s)?"#B3261E":"#111"}
+  function aviso(msg){var d=document.createElement("div");d.setAttribute("role","alert");
+    d.style.cssText="position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:100000;max-width:92vw;width:460px;background:#B3261E;color:#fff;padding:14px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)";
+    d.textContent=msg;var b=document.createElement("button");b.textContent="Entendido";b.style.cssText="display:block;margin-top:10px;background:#fff;color:#B3261E;border:0;border-radius:8px;padding:8px 14px;font:700 14px system-ui;cursor:pointer";
+    b.onclick=function(){d.remove()};d.appendChild(b);(document.body||document.documentElement).appendChild(d)}
+  function programar(ms){clearTimeout(t);t=setTimeout(vaciar,ms||1200);estado("Guardando…")}
+  async function vaciar(){
+    if(enCurso){programar();return}enCurso=true;
+    var ks=Object.keys(sucio);
+    for(var i=0;i<ks.length;i++){var c=ks[i];var v=(c in m)?m[c]:null;delete sucio[c];
+      try{var r=await sb.rpc("hge_guardar",{p_clave:c,p_valor:v,p_version:ver[c]||0});if(r.error)throw r.error;var d=r.data||{};
+        if(d.estado==="ok")ver[c]=d.version;
+        else if(d.estado==="conflicto"){bloqueado[c]=1;estado("NO guardado · recarga");
+          aviso("Otra persona ha guardado cambios aquí mientras trabajabas. Tu último cambio NO se ha guardado. Recarga la página para ver lo último y vuelve a hacerlo.")}
+        else if(d.estado==="sin_permiso"){sinPermiso[c]=1;
+          if(Date.now()-t0>10000&&!avisado[c]){avisado[c]=1;aviso("Con tu perfil esto es solo de consulta: el cambio que acabas de hacer no se guarda.")}}
+        else aviso("Tu usuario no está activo. Habla con José Miguel.")
+      }catch(e){sucio[c]=1;enCurso=false;estado("Sin conexión · reintentando");programar(6000);return}}
+    enCurso=false;if(Object.keys(sucio).length)programar();else estado("Guardado")}
+  var ls={persiste:true,
+    getItem:function(k){if(k in FIJO)return FIJO[k];if(LOCAL[k]){try{return REAL.getItem("hgeloc_"+k)}catch(e){return null}}return (k in m)?m[k]:null},
+    setItem:function(k,v){v=String(v);if(k in FIJO)return;if(LOCAL[k]){try{REAL.setItem("hgeloc_"+k,v)}catch(e){}return}
+      if(m[k]===v)return;m[k]=v;if(sinPermiso[k]||bloqueado[k]){if(bloqueado[k])estado("NO guardado · recarga");return}sucio[k]=1;programar()},
+    removeItem:function(k){if(k in FIJO)return;if(LOCAL[k]){try{REAL.removeItem("hgeloc_"+k)}catch(e){}return}
+      if(!(k in m))return;delete m[k];if(sinPermiso[k]||bloqueado[k])return;sucio[k]=1;programar()},
+    clear:function(){/* en la nube nunca se borra todo de golpe */},
+    key:function(i){var a=Object.keys(m);return a[i]==null?null:a[i]},
+    get length(){return Object.keys(m).length}};
+  window.HGE_NUBE={ls:ls,sb:sb,nombre:C.nombre,
+    salir:function(){if(Object.keys(sucio).length&&!window.confirm("Hay cambios guardándose todavía. ¿Salir igualmente?"))return;
+      sb.auth.signOut().catch(function(){}).then(function(){try{indexedDB.deleteDatabase("hge")}catch(e){}location.reload()})}};
+  window.addEventListener("beforeunload",function(e){if(Object.keys(sucio).length||enCurso){e.preventDefault();e.returnValue=""}});
+  document.addEventListener("DOMContentLoaded",function(){pill=document.createElement("div");
+    pill.style.cssText="position:fixed;left:10px;bottom:10px;z-index:99998;background:#111;color:#fff;border-radius:99px;padding:6px 12px;font:600 12px system-ui,sans-serif;opacity:.88;pointer-events:none";
+    var n=document.createElement("span");n.textContent=C.nombre+" · ";pill.appendChild(n);pill.appendChild(document.createTextNode(txt));document.body.appendChild(pill)})}
+
+async function arrancar(){
+  carga("Comprobando tu acceso…");
+  const prev=(await cGet("estado"))||{};
+  const files=(await cGet("files"))||{};
+  const {data:a,error}=await sb.rpc("hge_arranque",{p_vers:prev.versiones||{}});
+  if(error)throw error;
+  if(a.error==="sin_perfil"){await sb.auth.signOut();ver("vLogin");$("eLogin").textContent="Tu correo no está dado de alta en HGE. Habla con José Miguel.";return}
+  const mismoNivel=prev.nivel===a.nivel;
+  const datos=mismoNivel?(prev.datos||{}):{};
+  (a.datos||[]).forEach(d=>{datos[d.clave]=d.valor});
+  Object.keys(datos).forEach(k=>{if(!(k in a.versiones))delete datos[k]});
+  carga("Abriendo la herramienta…");
+  const usados={};
+  const codigo=await abrir(a.app.archivo,a.app.llave,files);usados[a.app.archivo]=files[a.app.archivo];
+  const paquete=await abrir(a.paq.archivo,a.paq.llave,files);usados[a.paq.archivo]=files[a.paq.archivo];
+  await cSet("files",usados);
+  await cSet("estado",{nivel:a.nivel,versiones:a.versiones,datos});
+  const cfg={url:URL_SB,key:KEY_SB,rol:a.rol,jefe:a.jefe,nombre:a.nombre,versiones:a.versiones,datos};
+  const boot='<script src="'+LIB+'"><\/script><script>window.HGE_P='+paquete.replace(/</g,"\\u003c")+';window.HGE_CFG='+jsonScript(cfg)+';('+bootNube.toString()+')();<\/script>';
+  const i=codigo.indexOf("<head>");
+  const html=i>=0?codigo.slice(0,i+6)+boot+codigo.slice(i+6):boot+codigo;
+  document.open();document.write(html);document.close();
+}
+
+async function tras(){
+  const {data:{user}}=await sb.auth.getUser();
+  if(!user){ver("vLogin");return}
+  if(user.user_metadata&&user.user_metadata.debe_cambiar){ver("vCambio");return}
+  try{await arrancar()}catch(e){console.error(e);ver("vLogin");$("eLogin").textContent="No se pudo abrir: "+(e.message||e)+". Recarga y vuelve a probar."}
+}
+
+$("fLogin").addEventListener("submit",async e=>{e.preventDefault();$("eLogin").textContent="";$("bLogin").disabled=true;
+  const {error}=await sb.auth.signInWithPassword({email:$("em").value.trim().toLowerCase(),password:$("pw").value});
+  $("bLogin").disabled=false;
+  if(error){$("eLogin").textContent=/invalid/i.test(error.message)?"Correo o contraseña incorrectos.":"No se pudo entrar: "+error.message;return}
+  tras()});
+$("fCambio").addEventListener("submit",async e=>{e.preventDefault();$("eCambio").textContent="";
+  if($("n1").value!==$("n2").value){$("eCambio").textContent="No coinciden.";return}
+  $("bCambio").disabled=true;
+  const {error}=await sb.auth.updateUser({password:$("n1").value,data:{debe_cambiar:false}});
+  $("bCambio").disabled=false;
+  if(error){$("eCambio").textContent=/same|different/i.test(error.message)?"Tiene que ser distinta de la que te dieron.":"No se pudo guardar: "+error.message;return}
+  tras()});
+
+tras();
+}
+</script>
+</body>
+</html>
