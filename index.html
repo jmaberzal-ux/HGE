@@ -20,6 +20,8 @@ button:disabled{opacity:.5}
 .err{color:var(--bad);font-size:14px;margin-top:12px;min-height:1em}
 .nota{font-size:13px;color:var(--dim);margin-top:18px;border-top:1px solid #E7E9EC;padding-top:12px}
 .carga{text-align:center;color:#fff;font-size:16px}
+.link{background:none;color:var(--br);min-height:44px;margin-top:8px;font:600 15px inherit;text-decoration:underline}
+.olvido{background:#F6F1EC;border-left:4px solid var(--br);padding:12px 14px;border-radius:8px;font-size:15px;margin-top:6px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -33,7 +35,13 @@ button:disabled{opacity:.5}
     <button id="bLogin">Entrar</button>
     <div class="err" id="eLogin"></div>
   </form>
-  <p class="nota">¿Primera vez o no recuerdas la contraseña? Pídesela a José Miguel.</p>
+  <button type="button" class="link" id="bOlvido">¿Has olvidado la contraseña?</button>
+  <div class="olvido" id="pOlvido" hidden>
+    <b>Pide una contraseña provisional a José Miguel o a Elena.</b>
+    Te la dan en el momento desde la herramienta. Entras con ella y eliges una nueva.
+    <br><br>Consejo: cuando el móvil te ofrezca <b>guardar la contraseña</b>, dile que sí.
+  </div>
+  <p class="nota">¿Primera vez? José Miguel te da el correo y la contraseña provisional.</p>
 </div>
 <div class="c" id="vCambio" hidden>
   <h1>Tu contraseña</h1>
@@ -112,12 +120,50 @@ function bootNube(){
     key:function(i){var a=Object.keys(m);return a[i]==null?null:a[i]},
     get length(){return Object.keys(m).length}};
   window.HGE_NUBE={ls:ls,sb:sb,nombre:C.nombre,
-    salir:function(){if(Object.keys(sucio).length&&!window.confirm("Hay cambios guardándose todavía. ¿Salir igualmente?"))return;
+    salir:function(){if(Object.keys(sucio).length||enCurso){aviso("Espera unos segundos: aún se están guardando cambios. Vuelve a pulsar cuando ponga «Guardado».");return}
       sb.auth.signOut().catch(function(){}).then(function(){try{indexedDB.deleteDatabase("hge")}catch(e){}location.reload()})}};
   window.addEventListener("beforeunload",function(e){if(Object.keys(sucio).length||enCurso){e.preventDefault();e.returnValue=""}});
   document.addEventListener("DOMContentLoaded",function(){pill=document.createElement("div");
     pill.style.cssText="position:fixed;left:10px;bottom:10px;z-index:99998;background:#111;color:#fff;border-radius:99px;padding:6px 12px;font:600 12px system-ui,sans-serif;opacity:.88;pointer-events:none";
-    var n=document.createElement("span");n.textContent=C.nombre+" · ";pill.appendChild(n);pill.appendChild(document.createTextNode(txt));document.body.appendChild(pill)})}
+    var n=document.createElement("span");n.textContent=C.nombre+" · ";pill.appendChild(n);pill.appendChild(document.createTextNode(txt));document.body.appendChild(pill);
+    if(C.rol==="total")panelClaves()});
+  function panelClaves(){
+    var b=document.createElement("button");b.type="button";b.textContent="🔑 Contraseñas";
+    b.style.cssText="position:fixed;left:10px;bottom:44px;z-index:99998;background:#7A4A2A;color:#fff;border:0;border-radius:99px;padding:10px 14px;min-height:44px;font:600 13px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25)";
+    var ov=document.createElement("div");ov.hidden=true;
+    ov.style.cssText="position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.5);overflow-y:auto;padding:16px";
+    var bx=document.createElement("div");bx.style.cssText="background:#fff;color:#111;max-width:520px;margin:0 auto;border-radius:14px;padding:18px 16px;font:15px/1.4 system-ui,sans-serif";
+    ov.appendChild(bx);document.body.appendChild(ov);document.body.appendChild(b);
+    function el(t,css,tx){var e=document.createElement(t);if(css)e.style.cssText=css;if(tx!=null)e.textContent=tx;return e}
+    var ROL={total:"Total",financiero:"Financiero",sala:"Sala",cocina:"Cocina",almacen:"Almacén",calidad:"Calidad"};
+    async function abrir(){
+      bx.textContent="";var cab=el("div","display:flex;justify-content:space-between;align-items:center;gap:8px");
+      cab.appendChild(el("b","font-size:20px","Contraseñas"));var x=el("button","min-width:44px;min-height:44px;border:1px solid #ccc;border-radius:10px;background:#fff;font-size:18px;cursor:pointer","✕");
+      x.onclick=function(){ov.hidden=true};cab.appendChild(x);bx.appendChild(cab);
+      bx.appendChild(el("p","color:#555;font-size:14px;margin:6px 0 12px","Si alguien ha olvidado su contraseña, pulsa «Nueva provisional» y pásasela. Al entrar, tendrá que elegir una suya."));
+      var lista=el("div",null,"Cargando…");bx.appendChild(lista);ov.hidden=false;
+      var r=await sb.rpc("hge_usuarios");lista.textContent="";
+      if(r.error){lista.textContent="No se pudo cargar la lista: "+r.error.message;return}
+      (r.data||[]).forEach(function(u){
+        var f=el("div","display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #eee;flex-wrap:wrap");
+        var t=el("div","min-width:0;flex:1");t.appendChild(el("b",null,u.nombre));
+        t.appendChild(el("div","font-size:12px;color:#666;overflow-wrap:anywhere",(ROL[u.rol]||u.rol)+(u.jefe?" · jefe":"")+" · "+(u.email||"")+" · "+(u.ultima?"última entrada "+u.ultima:"aún no ha entrado")));
+        var res=el("div","width:100%;display:none;background:#F1FAF4;border:1px solid #0B6E4F;border-radius:8px;padding:8px 10px;font-size:14px");
+        var k=el("button","min-height:44px;padding:0 12px;border:1px solid #7A4A2A;color:#7A4A2A;background:#fff;border-radius:10px;font:600 13px system-ui;cursor:pointer","Nueva provisional");
+        k.onclick=async function(){
+          if(!k.dataset.ok){k.dataset.ok="1";k.textContent="¿Seguro? Toca otra vez";k.style.background="#7A4A2A";k.style.color="#fff";
+            setTimeout(function(){delete k.dataset.ok;k.textContent="Nueva provisional";k.style.background="#fff";k.style.color="#7A4A2A"},5000);return}
+          delete k.dataset.ok;k.textContent="Nueva provisional";k.style.background="#fff";k.style.color="#7A4A2A";
+          k.disabled=true;var q=await sb.rpc("hge_reset_clave",{p_perfil:u.id});k.disabled=false;
+          if(q.error||!q.data||q.data.error){aviso("No se pudo: "+((q.error&&q.error.message)||(q.data&&q.data.error)||"error"));return}
+          var msg="Entra en https://jmaberzal-ux.github.io/HGE/ con tu correo "+u.email+" y la contraseña provisional "+q.data.clave+" . Te pedirá elegir una nueva.";
+          res.textContent="";res.appendChild(el("div",null,"Provisional: "));res.firstChild.appendChild(el("b","font-size:17px;letter-spacing:.03em",q.data.clave));
+          var cp=el("button","margin-top:8px;min-height:40px;padding:0 12px;border:0;border-radius:8px;background:#0B6E4F;color:#fff;font:600 13px system-ui;cursor:pointer","Copiar mensaje para enviar");
+          cp.onclick=function(){(navigator.clipboard?navigator.clipboard.writeText(msg):Promise.reject()).then(function(){cp.textContent="Copiado ✓"},function(){window.prompt("Copia este mensaje:",msg)})};
+          res.appendChild(cp);res.style.display="block"};
+        f.appendChild(t);f.appendChild(k);f.appendChild(res);lista.appendChild(f)})}
+    b.onclick=abrir;ov.addEventListener("click",function(e){if(e.target===ov)ov.hidden=true})}
+  }
 
 async function arrancar(){
   carga("Comprobando tu acceso…");
@@ -150,6 +196,7 @@ async function tras(){
   try{await arrancar()}catch(e){console.error(e);ver("vLogin");$("eLogin").textContent="No se pudo abrir: "+(e.message||e)+". Recarga y vuelve a probar."}
 }
 
+$("bOlvido").addEventListener("click",()=>{$("pOlvido").hidden=!$("pOlvido").hidden});
 $("fLogin").addEventListener("submit",async e=>{e.preventDefault();$("eLogin").textContent="";$("bLogin").disabled=true;
   const {error}=await sb.auth.signInWithPassword({email:$("em").value.trim().toLowerCase(),password:$("pw").value});
   $("bLogin").disabled=false;
