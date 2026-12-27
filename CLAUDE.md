@@ -2,5 +2,5 @@
 
 ## Modelos
 
-- En subagentes usa Sonnet (`model: "sonnet"` al lanzarlos).
-- Usa Opus solo para decisiones difíciles.
+- El trabajo de Seven se hace con Opus.
+- En subagentes usa Sonnet (`model: "sonnet"` al lanzarlos). Opus en un subagente, solo para decisiones difíciles.
