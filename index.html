@@ -37,11 +37,11 @@ button:disabled{opacity:.5}
   </form>
   <button type="button" class="link" id="bOlvido">¿Has olvidado la contraseña?</button>
   <div class="olvido" id="pOlvido" hidden>
-    <b>Pide una contraseña provisional a José Miguel o a Elena.</b>
+    <b>Pide una contraseña provisional a tu responsable.</b>
     Te la dan en el momento desde la herramienta. Entras con ella y eliges una nueva.
     <br><br>Consejo: cuando el móvil te ofrezca <b>guardar la contraseña</b>, dile que sí.
   </div>
-  <p class="nota">¿Primera vez? José Miguel te da el correo y la contraseña provisional.</p>
+  <p class="nota">¿Primera vez? Tu responsable te da el correo y la contraseña provisional.</p>
 </div>
 <div class="c" id="vCambio" hidden>
   <h1>Tu contraseña</h1>
@@ -114,7 +114,7 @@ function bootNube(){
           aviso("Otra persona ha guardado cambios aquí mientras trabajabas. Tu último cambio NO se ha guardado. Recarga la página para ver lo último y vuelve a hacerlo.")}
         else if(d.estado==="sin_permiso"){sinPermiso[c]=1;
           if(Date.now()-t0>10000&&!avisado[c]){avisado[c]=1;aviso("Con tu perfil esto es solo de consulta: el cambio que acabas de hacer no se guarda.")}}
-        else aviso("Tu usuario no está activo. Habla con José Miguel.")
+        else aviso("Tu usuario no está activo. Habla con tu responsable.")
       }catch(e){sucio[c]=1;yendo=null;enCurso=false;estado("Sin conexión · se guarda al volver");programar(6000,1);return}}
     yendo=null;enCurso=false;apunta();if(Object.keys(sucio).length)programar();else estado("Guardado")}
   var ls={persiste:true,
@@ -179,7 +179,7 @@ async function arrancar(){
   const files=(await cGet("files"))||{};
   const {data:a,error}=await sb.rpc("hge_arranque",{p_vers:prev.versiones||{}});
   if(error)throw error;
-  if(a.error==="sin_perfil"){await sb.auth.signOut();ver("vLogin");$("eLogin").textContent="Tu correo no está dado de alta en HGE. Habla con José Miguel.";return}
+  if(a.error==="sin_perfil"){await sb.auth.signOut();ver("vLogin");$("eLogin").textContent="Tu correo no está dado de alta en HGE. Habla con tu responsable.";return}
   const mismoNivel=prev.nivel===a.nivel;
   const datos=mismoNivel?(prev.datos||{}):{};
   (a.datos||[]).forEach(d=>{datos[d.clave]=d.valor});
