@@ -90,17 +90,24 @@ function bootNube(){
   for(k in C.datos)m[k]=C.datos[k];for(k in C.versiones)ver[k]=C.versiones[k];
   var FIJO={hge_perfil_v2:C.rol,hge_perfil_etq_v1:""};
   var LOCAL={hge_avisos_vistos_v1:1,hge_ultima_copia_v1:1,p:1,__hge_probe__:1};
-  var sucio={},sinPermiso={},bloqueado={},avisado={},t=null,enCurso=false,t0=Date.now(),pill=null,txt="Guardado";
+  var yendo=null,sucio={},sinPermiso={},bloqueado={},avisado={},t=null,enCurso=false,t0=Date.now(),pill=null,txt="Guardado";
   function estado(s){txt=s;if(pill)pill.lastChild.textContent=s;if(pill)pill.style.background=/conexión|NO/.test(s)?"#B3261E":"#111"}
   function aviso(msg){var d=document.createElement("div");d.setAttribute("role","alert");
     d.style.cssText="position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:100000;max-width:92vw;width:460px;background:#B3261E;color:#fff;padding:14px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3)";
     d.textContent=msg;var b=document.createElement("button");b.textContent="Entendido";b.style.cssText="display:block;margin-top:10px;background:#fff;color:#B3261E;border:0;border-radius:8px;padding:8px 14px;font:700 14px system-ui;cursor:pointer";
     b.onclick=function(){d.remove()};d.appendChild(b);(document.body||document.documentElement).appendChild(d)}
-  function programar(ms){clearTimeout(t);t=setTimeout(vaciar,ms||1200);estado("Guardando…")}
+  /* lo que falta por enviar se apunta en el teléfono: si se cierra sin cobertura, se manda al volver a abrir */
+  var pT=null,UID=(C.uid||"");
+  function caja(f){try{var q=indexedDB.open("hge",1);q.onupgradeneeded=function(){q.result.createObjectStore("c")};q.onsuccess=function(){try{f(q.result.transaction("c","readwrite").objectStore("c"),q.result)}catch(e){}}}catch(e){}}
+  function apunta(){clearTimeout(pT);pT=null;var o={},n=0,k;for(k in sucio){o[k]={v:(k in m)?m[k]:null,ver:ver[k]||0};n++}if(yendo&&!(yendo.c in o)){o[yendo.c]={v:yendo.v,ver:ver[yendo.c]||0};n++}
+    caja(function(s,d){if(n)s.put({uid:UID,cuando:Date.now(),c:o},"pend");else s.delete("pend");s.transaction.oncomplete=function(){d.close()}})}
+  function programar(ms,sin){clearTimeout(t);t=setTimeout(vaciar,ms||1200);if(!sin)estado("Guardando…");if(!pT)pT=setTimeout(apunta,250)}
+  window.addEventListener("pagehide",function(){if(pT)apunta()});document.addEventListener("visibilitychange",function(){if(document.hidden&&pT)apunta()});
+  window.addEventListener("online",function(){if(Object.keys(sucio).length)programar(300)});
   async function vaciar(){
     if(enCurso){programar();return}enCurso=true;
     var ks=Object.keys(sucio);
-    for(var i=0;i<ks.length;i++){var c=ks[i];var v=(c in m)?m[c]:null;delete sucio[c];
+    for(var i=0;i<ks.length;i++){var c=ks[i];var v=(c in m)?m[c]:null;delete sucio[c];yendo={c:c,v:v};
       try{var r=await sb.rpc("hge_guardar",{p_clave:c,p_valor:v,p_version:ver[c]||0});if(r.error)throw r.error;var d=r.data||{};
         if(d.estado==="ok")ver[c]=d.version;
         else if(d.estado==="conflicto"){bloqueado[c]=1;estado("NO guardado · recarga");
@@ -108,8 +115,8 @@ function bootNube(){
         else if(d.estado==="sin_permiso"){sinPermiso[c]=1;
           if(Date.now()-t0>10000&&!avisado[c]){avisado[c]=1;aviso("Con tu perfil esto es solo de consulta: el cambio que acabas de hacer no se guarda.")}}
         else aviso("Tu usuario no está activo. Habla con José Miguel.")
-      }catch(e){sucio[c]=1;enCurso=false;estado("Sin conexión · reintentando");programar(6000);return}}
-    enCurso=false;if(Object.keys(sucio).length)programar();else estado("Guardado")}
+      }catch(e){sucio[c]=1;yendo=null;enCurso=false;estado("Sin conexión · se guarda al volver");programar(6000,1);return}}
+    yendo=null;enCurso=false;apunta();if(Object.keys(sucio).length)programar();else estado("Guardado")}
   var ls={persiste:true,
     getItem:function(k){if(k in FIJO)return FIJO[k];if(LOCAL[k]){try{return REAL.getItem("hgeloc_"+k)}catch(e){return null}}return (k in m)?m[k]:null},
     setItem:function(k,v){v=String(v);if(k in FIJO)return;if(LOCAL[k]){try{REAL.setItem("hgeloc_"+k,v)}catch(e){}return}
@@ -123,6 +130,7 @@ function bootNube(){
     salir:function(){if(Object.keys(sucio).length||enCurso){aviso("Espera unos segundos: aún se están guardando cambios. Vuelve a pulsar cuando ponga «Guardado».");return}
       sb.auth.signOut().catch(function(){}).then(function(){try{indexedDB.deleteDatabase("hge")}catch(e){}location.reload()})}};
   window.addEventListener("beforeunload",function(e){if(Object.keys(sucio).length||enCurso){e.preventDefault();e.returnValue=""}});
+  if((C.pend||[]).length){C.pend.forEach(function(k){sucio[k]=1});programar(1500)}
   document.addEventListener("DOMContentLoaded",function(){pill=document.createElement("div");
     pill.style.cssText="position:fixed;left:10px;bottom:10px;z-index:99998;background:#111;color:#fff;border-radius:99px;padding:6px 12px;font:600 12px system-ui,sans-serif;opacity:.88;pointer-events:none";
     var n=document.createElement("span");n.textContent=C.nombre+" · ";pill.appendChild(n);pill.appendChild(document.createTextNode(txt));document.body.appendChild(pill);
@@ -182,7 +190,11 @@ async function arrancar(){
   const paquete=await abrir(a.paq.archivo,a.paq.llave,files);usados[a.paq.archivo]=files[a.paq.archivo];
   await cSet("files",usados);
   await cSet("estado",{nivel:a.nivel,versiones:a.versiones,datos});
-  const cfg={url:URL_SB,key:KEY_SB,rol:a.rol,jefe:a.jefe,nombre:a.nombre,versiones:a.versiones,datos};
+  // lo que se quedó sin enviar la última vez (sin cobertura): se recupera tal cual y se manda
+  const {data:{user:yo}}=await sb.auth.getUser(),pd=await cGet("pend"),pend=[];
+  if(pd&&yo&&pd.uid===yo.id&&Date.now()-pd.cuando<7*864e5)Object.keys(pd.c||{}).forEach(k=>{
+    if(datos[k]===pd.c[k].v)return;pend.push(k);if(pd.c[k].v==null)delete datos[k];else datos[k]=pd.c[k].v;a.versiones[k]=pd.c[k].ver});
+  const cfg={url:URL_SB,key:KEY_SB,uid:yo?yo.id:"",pend,rol:a.rol,jefe:a.jefe,nombre:a.nombre,versiones:a.versiones,datos};
   const boot='<script src="'+LIB+'"><\/script><script>window.HGE_P='+paquete.replace(/</g,"\\u003c")+';window.HGE_CFG='+jsonScript(cfg)+';('+bootNube.toString()+')();<\/script>';
   const i=codigo.indexOf("<head>");
   const html=i>=0?codigo.slice(0,i+6)+boot+codigo.slice(i+6):boot+codigo;
